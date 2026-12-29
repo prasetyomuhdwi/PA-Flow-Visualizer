@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PA Flow Visualizer — Offline Tree &amp; PlantUML Generator</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Hidden File Picker -->
+    <input
+      type="file"
+      id="fileJsonInput"
+      accept=".json,application/json"
+      class="hidden"
+    />
+
+    <!-- Drag & Drop Overlay -->
+    <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+      <div class="drop-overlay-box">
+        <svg
+          width="40"
+          height="40"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <p>Lepaskan file <strong>.json</strong> di sini untuk memuat alur</p>
+      </div>
+    </div>
+
+    <!-- Top App Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="logo-mark" aria-hidden="true">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <div>
+          <h1 class="app-title">PA Flow Visualizer</h1>
+          <p class="app-subtitle">
+            Power Automate Clipboard &amp; Full Flow Definition JSON &rarr; Tree
+            &amp; PlantUML
+          </p>
+        </div>
+        <span
+          class="badge-offline"
+          title="Berjalan 100% di browser tanpa mengirim data ke server"
+        >
+          <span class="dot-green"></span> 100% Offline
+        </span>
+        <span
+          id="activeSourceBadge"
+          class="badge-source hidden"
+          title=""
+        ></span>
+        <span
+          id="activeFormatBadge"
+          class="badge-format hidden"
+          title=""
+        ></span>
+      </div>
+
+      <div class="topbar-actions">
+        <button
+          id="btnPasteClipboard"
+          class="btn btn-primary"
+          title="Tempel langsung dari clipboard (atau tekan Ctrl+V di mana saja)"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+            ></path>
+            <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+          </svg>
+          Paste JSON <kbd>Ctrl+V</kbd>
+        </button>
+
+        <button
+          id="btnOpenFile"
+          class="btn btn-secondary"
+          title="Pilih file .json dari komputer Anda"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+            ></path>
+          </svg>
+          Pilih File JSON
+        </button>
+
+        <button
+          id="btnToggleRawInput"
+          class="btn btn-secondary"
+          title="Buka editor teks untuk paste manual atau inspeksi JSON mentah"
+        >
+          Input Manual
+        </button>
+
+        <button
+          id="btnLoadSample"
+          class="btn btn-secondary"
+          title="Muat contoh JSON Scope Power Automate"
+        >
+          Load Sample
+        </button>
+
+        <button
+          id="btnCopySanitized"
+          class="btn btn-secondary"
+          disabled
+          title="Salin JSON yang sudah dibersihkan dari parameter/URL sensitif"
+        >
+          Copy Sanitized JSON
+        </button>
+
+        <button
+          id="btnThemeToggle"
+          class="btn btn-icon"
+          title="Ganti tema Dark / Light"
+          aria-label="Ganti tema"
+        >
+          <svg
+            id="iconSun"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Manual JSON Input Drawer -->
+    <section id="rawInputDrawer" class="raw-drawer hidden">
+      <div class="raw-drawer-header">
+        <span
+          >Tempel JSON hasil <strong>Copy to my clipboard (preview)</strong>,
+          pilih file <code>.json</code>, atau drag &amp; drop ke halaman
+          ini:</span
+        >
+        <div class="raw-drawer-actions">
+          <button id="btnDrawerOpenFile" class="btn btn-secondary btn-sm">
+            Pilih File .json...
+          </button>
+          <button id="btnParseManual" class="btn btn-primary btn-sm">
+            Render Alur
+          </button>
+          <button id="btnCloseDrawer" class="btn btn-secondary btn-sm">
+            Tutup
+          </button>
+        </div>
+      </div>
+      <textarea
+        id="rawJsonTextarea"
+        spellcheck="false"
+        placeholder='{"id": "...", "operationName": "Scope", "operationDefinition": { ... }}'
+      ></textarea>
+    </section>
+
+    <!-- Main Workspace -->
+    <main id="workspace" class="workspace">
+      <!-- Empty State Overlay -->
+      <div id="emptyState" class="empty-state">
+        <div class="empty-card">
+          <div class="empty-icon">
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path
+                d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+              ></path>
+            </svg>
+          </div>
+          <h2>Siap Menerjemahkan Flow Power Automate</h2>
+          <p>
+            Tempel JSON hasil
+            <strong>Copy to my clipboard (preview)</strong> dengan
+            <kbd>Ctrl</kbd> + <kbd>V</kbd>,
+            <strong>pilih file <code>.json</code></strong> dari komputer, atau
+            tarik file langsung ke halaman ini.
+          </p>
+          <div class="empty-cta-row">
+            <button id="btnEmptyPaste" class="btn btn-primary">
+              Paste dari Clipboard
+            </button>
+            <button id="btnEmptyOpenFile" class="btn btn-secondary">
+              Pilih File JSON
+            </button>
+            <button id="btnEmptySample" class="btn btn-secondary">
+              Sample JSON
+            </button>
+          </div>
+          <p class="empty-privacy-note">
+            Seluruh parsing dan rendering diagram diproses secara lokal di
+            memori browser Anda.
+          </p>
+        </div>
+      </div>
+
+      <!-- Split View (Visible when JSON is loaded) -->
+      <div id="splitContainer" class="split-container hidden">
+        <!-- LEFT PANE: Interactive Tree View -->
+        <section class="pane pane-left" aria-label="Action Tree Explorer">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <h2 class="pane-title">Action Tree Explorer</h2>
+              <span id="statsBadge" class="stats-badge">0 actions</span>
+            </div>
+            <div class="pane-controls">
+              <label
+                class="checkbox-inline"
+                title="Ubah format '_:_' menjadi ' : ' dan '_' menjadi spasi"
+              >
+                <input type="checkbox" id="chkCleanNames" checked />
+                <span>Format Nama</span>
+              </label>
+              <button
+                id="btnExpandAll"
+                class="btn btn-xs btn-secondary"
+                title="Buka semua cabang"
+              >
+                Expand
+              </button>
+              <button
+                id="btnCollapseAll"
+                class="btn btn-xs btn-secondary"
+                title="Tutup semua cabang"
+              >
+                Collapse
+              </button>
+              <button
+                id="btnMinimizeLeft"
+                class="btn btn-xs btn-secondary"
+                title="Minimize panel kiri (Ctrl+B)"
+                aria-label="Minimize panel kiri"
+                aria-expanded="true"
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <line x1="9" y1="3" x2="9" y2="21"></line>
+                  <polyline points="15 15 12 12 15 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="search-bar-wrap">
+            <svg
+              class="search-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="text"
+              id="treeSearchInput"
+              class="search-input"
+              placeholder="Cari nama action atau tipe (misal: SharePoint, If, Foreach)..."
+            />
+            <button
+              id="btnClearSearch"
+              class="btn-clear-search hidden"
+              title="Hapus pencarian"
+            >
+              &times;
+            </button>
+          </div>
+
+          <div id="treeContainer" class="tree-container" role="tree"></div>
+
+          <!-- Selected Node Details Inspector -->
+          <div id="nodeInspector" class="node-inspector">
+            <div class="inspector-header">
+              <span class="inspector-label">Detail Node Terpilih</span>
+              <span id="inspectorTypeTag" class="type-pill pill-default"
+                >-</span
+              >
+            </div>
+            <div id="inspectorBody" class="inspector-body">
+              Klik salah satu action pada tree di atas untuk melihat detail
+              urutan eksekusi (<code>runAfter</code>) dan metadata tipe
+              operasinya.
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT PANE: Visual Diagram & PlantUML Code -->
+        <section
+          class="pane pane-right"
+          aria-label="Diagram and PlantUML Output"
+        >
+          <div class="pane-header">
+            <div class="pane-right-leading">
+              <button
+                id="btnRestoreLeft"
+                class="btn btn-xs btn-secondary hidden"
+                title="Tampilkan kembali Action Tree Explorer (Ctrl+B)"
+                aria-label="Tampilkan kembali panel kiri"
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <line x1="9" y1="3" x2="9" y2="21"></line>
+                  <polyline points="13 9 16 12 13 15"></polyline>
+                </svg>
+                <span>Explorer</span>
+              </button>
+              <div class="tab-bar" role="tablist">
+                <button
+                  class="tab-btn active"
+                  data-tab="tabVisual"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  Visual Flowchart (Offline)
+                </button>
+                <button
+                  class="tab-btn"
+                  data-tab="tabPlantUml"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  PlantUML Code
+                </button>
+                <button
+                  class="tab-btn"
+                  data-tab="tabMermaid"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  Mermaid Code
+                </button>
+              </div>
+            </div>
+
+            <div id="visualToolbar" class="pane-controls">
+              <button
+                id="btnZoomOut"
+                class="btn btn-xs btn-secondary"
+                title="Perkecil"
+              >
+                -
+              </button>
+              <span id="zoomLevelLabel" class="zoom-label">100%</span>
+              <button
+                id="btnZoomIn"
+                class="btn btn-xs btn-secondary"
+                title="Perbesar"
+              >
+                +
+              </button>
+              <button
+                id="btnZoomReset"
+                class="btn btn-xs btn-secondary"
+                title="Reset Zoom"
+              >
+                Reset
+              </button>
+              <button
+                id="btnDownloadSvg"
+                class="btn btn-xs btn-primary"
+                title="Unduh diagram sebagai file SVG"
+              >
+                SVG
+              </button>
+            </div>
+
+            <div id="plantUmlToolbar" class="pane-controls hidden">
+              <button
+                id="btnDownloadPuml"
+                class="btn btn-xs btn-secondary"
+                title="Unduh file .puml"
+              >
+                .puml
+              </button>
+              <button id="btnCopyPlantUml" class="btn btn-xs btn-primary">
+                Copy PlantUML
+              </button>
+            </div>
+
+            <div id="mermaidToolbar" class="pane-controls hidden">
+              <button id="btnCopyMermaid" class="btn btn-xs btn-primary">
+                Copy Mermaid
+              </button>
+            </div>
+          </div>
+
+          <!-- TAB 1: Offline Interactive SVG Flowchart -->
+          <div id="tabVisual" class="tab-panel active">
+            <div class="diagram-legend">
+              <span class="legend-item"
+                ><i class="swatch swatch-flow"></i> Flow</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-trigger"></i> Trigger</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-scope"></i> Scope</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-loop"></i> Apply to each</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-if"></i> Condition (If)</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-conn"></i> Connector</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-action"></i> Built-in / Variable</span
+              >
+              <span class="legend-item"
+                ><i class="swatch swatch-fail"></i> Failed Path</span
+              >
+            </div>
+            <div id="svgViewport" class="svg-viewport">
+              <div id="svgCanvasWrap" class="svg-canvas-wrap"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: PlantUML Code Output -->
+          <div id="tabPlantUml" class="tab-panel hidden">
+            <div class="code-options-bar">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="optPumlShowTypes" checked />
+                <span>Tampilkan Tipe Action</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="optPumlShowEmpty" checked />
+                <span>Tampilkan Cabang Kosong</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="optPumlSkinparam" checked />
+                <span>Sertakan Styling (skinparam)</span>
+              </label>
+            </div>
+            <pre class="code-output"><code id="plantUmlCode"></code></pre>
+          </div>
+
+          <!-- TAB 3: Mermaid Code Output -->
+          <div id="tabMermaid" class="tab-panel hidden">
+            <div class="code-options-bar">
+              <span class="muted-note"
+                >Sintaks <code>flowchart TD</code> kompatibel dengan GitHub
+                Markdown, Notion, dan Mermaid Live Editor.</span
+              >
+            </div>
+            <pre class="code-output"><code id="mermaidCode"></code></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="parser.js"></script>
+    <script src="generators.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
