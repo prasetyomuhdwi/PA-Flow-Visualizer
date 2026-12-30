@@ -406,26 +406,6 @@
         childrenBox.className = 'tree-children'
 
         node.branches.forEach((branch) => {
-          const hasTriggerStage =
-            node.rawType === 'Flow' &&
-            branch.stages[0] &&
-            branch.stages[0].some((n) => n.isTrigger)
-          branch.stages.forEach((stage, sIdx) => {
-            const isParallel = stage.length > 1
-            stage.forEach((childNode, pIdx) => {
-              const displayIdx = hasTriggerStage ? sIdx : sIdx + 1
-              const badge = childNode.isTrigger
-                ? isParallel
-                  ? `T${pIdx + 1}`
-                  : 'T'
-                : isParallel
-                  ? `${displayIdx}.${pIdx + 1}`
-                  : `${displayIdx}.`
-              const childEl = createTreeElement(childNode, badge)
-              if (childEl) childrenBox.appendChild(childEl)
-            })
-          })
-
           if (node.branches.length > 1) {
             const bHeader = document.createElement('div')
             bHeader.className = `tree-branch-header ${branch.tagClass}`
@@ -439,12 +419,22 @@
             emptyMsg.textContent = '(No action / empty)'
             childrenBox.appendChild(emptyMsg)
           } else {
+            const hasTriggerStage =
+              node.rawType === 'Flow' &&
+              branch.stages[0] &&
+              branch.stages[0].some((n) => n.isTrigger)
+
             branch.stages.forEach((stage, sIdx) => {
               const isParallel = stage.length > 1
               stage.forEach((childNode, pIdx) => {
-                const badge = isParallel
-                  ? `${sIdx + 1}.${pIdx + 1}`
-                  : `${sIdx + 1}.`
+                const displayIdx = hasTriggerStage ? sIdx : sIdx + 1
+                const badge = childNode.isTrigger
+                  ? isParallel
+                    ? `T${pIdx + 1}`
+                    : 'T'
+                  : isParallel
+                    ? `${displayIdx}.${pIdx + 1}`
+                    : `${displayIdx}.`
                 const childEl = createTreeElement(childNode, badge)
                 if (childEl) childrenBox.appendChild(childEl)
               })
@@ -511,6 +501,7 @@
         <span class="inspector-val">${escapeHtml(node.rawType)}</span>
         <span class="inspector-key">Run After:</span>
         <span class="inspector-val">${escapeHtml(depsText)}</span>
+        ${extraRows}
       </div>
     `
   }
