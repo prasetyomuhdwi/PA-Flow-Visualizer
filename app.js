@@ -159,6 +159,8 @@
     sourceLabel: '',
     sourceBaseName: 'power-automate-flow',
     leftPaneMinimized: false,
+    leftPaneMinimized: false,
+    leftPaneWidth: 380,
     selectedNodeId: null,
     collapsedIds: new Set(),
     searchQuery: '',
@@ -176,6 +178,7 @@
     ;[
       'activeFormatBadge',
       'btnMinimizeLeft',
+      'paneSplitter',
       'btnRestoreLeft',
       'fileJsonInput',
       'dropOverlay',
@@ -227,6 +230,9 @@
     ].forEach((id) => {
       el[id] = document.getElementById(id)
     })
+    el.paneLeft = el.splitContainer
+      ? el.splitContainer.querySelector('.pane-left')
+      : null
   }
 
   let toastTimer = null
@@ -269,6 +275,7 @@
 
       el.emptyState.classList.add('hidden')
       el.splitContainer.classList.remove('hidden')
+      applyLeftPaneWidth(state.leftPaneWidth, false)
       el.btnCopySanitized.disabled = false
 
       if (result.format && result.format.label) {
@@ -517,6 +524,55 @@
      LEFT PANEL
      ======================================================================== */
   const LEFT_PANE_STORAGE_KEY = 'pa_flow_viz_left_minimized'
+  const LEFT_PANE_WIDTH_KEY = 'pa_flow_viz_left_width'
+  const DEFAULT_LEFT_WIDTH = 380
+  const MIN_LEFT_WIDTH = 240
+  const MIN_RIGHT_WIDTH = 320
+  const MAX_LEFT_RATIO = 0.65
+  const SPLITTER_SIZE = 6
+
+  function getMaxLeftWidth() {
+    const rectW = el.splitContainer
+      ? el.splitContainer.getBoundingClientRect().width
+      : 0
+    const totalW = rectW > 0 ? rectW : window.innerWidth
+    if (totalW <= 0) return 680
+    return Math.max(
+      MIN_LEFT_WIDTH,
+      Math.floor(
+        Math.min(
+          totalW * MAX_LEFT_RATIO,
+          totalW - MIN_RIGHT_WIDTH - SPLITTER_SIZE
+        )
+      )
+    )
+  }
+
+  function applyLeftPaneWidth(widthPx, persist = false) {
+    const maxWidth = getMaxLeftWidth()
+    const rawWidth = Number.isFinite(widthPx) ? widthPx : DEFAULT_LEFT_WIDTH
+    const clamped = Math.round(
+      Math.min(maxWidth, Math.max(MIN_LEFT_WIDTH, rawWidth))
+    )
+
+    if (persist) {
+      state.leftPaneWidth = clamped
+      try {
+        localStorage.setItem(LEFT_PANE_WIDTH_KEY, String(clamped))
+      } catch (_) {}
+    } else {
+      state.leftPaneWidth = Math.round(Math.max(MIN_LEFT_WIDTH, rawWidth))
+    }
+
+    if (el.splitContainer) {
+      el.splitContainer.style.setProperty('--left-pane-width', `${clamped}px`)
+    }
+    if (el.paneSplitter) {
+      el.paneSplitter.setAttribute('aria-valuemin', String(MIN_LEFT_WIDTH))
+      el.paneSplitter.setAttribute('aria-valuemax', String(maxWidth))
+      el.paneSplitter.setAttribute('aria-valuenow', String(clamped))
+    }
+  }
 
   function applyLeftPaneState(minimized, persist = true) {
     state.leftPaneMinimized = Boolean(minimized)
@@ -529,6 +585,9 @@
       'aria-expanded',
       String(!state.leftPaneMinimized)
     )
+    if (!state.leftPaneMinimized) {
+      applyLeftPaneWidth(state.leftPaneWidth, false)
+    }
     if (persist) {
       try {
         localStorage.setItem(
@@ -861,14 +920,114 @@
         toggleLeftPane()
       }
     })
+
+    // 13. Draggable Splitter (Resize Panel Kiri)
+    if (el.paneSplitter) {
+      let isDraggingSplitter = false
+      let dragStartX = 0
+      let dragStartWidth = 0
+
+      el.paneSplitter.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || state.leftPaneMinimized) return
+        e.preventDefault()
+        e.stopPropagation()
+
+        isDraggingSplitter = true
+        dragStartX = e.clientX
+        dragStartWidth = el.paneLeft
+          ? el.paneLeft.getBoundingClientRect().width
+          : state.leftPaneWidth
+
+        el.paneSplitter.classList.add('is-dragging')
+        el.splitContainer.classList.add('is-resizing')
+        document.body.classList.add('is-resizing-col')
+        try {
+          el.paneSplitter.setPointerCapture(e.pointerId)
+        } catch (_) {}
+      })
+
+      el.paneSplitter.addEventListener('pointermove', (e) => {
+        if (!isDraggingSplitter) return
+        const deltaX = e.clientX - dragStartX
+        applyLeftPaneWidth(dragStartWidth + deltaX, false)
+      })
+
+      const stopSplitterDrag = (e) => {
+        if (!isDraggingSplitter) return
+        isDraggingSplitter = false
+
+        el.paneSplitter.classList.remove('is-dragging')
+        el.splitContainer.classList.remove('is-resizing')
+        document.body.classList.remove('is-resizing-col')
+
+        if (e && e.pointerId !== undefined) {
+          try {
+            if (el.paneSplitter.hasPointerCapture(e.pointerId)) {
+              el.paneSplitter.releasePointerCapture(e.pointerId)
+            }
+          } catch (_) {}
+        }
+
+        // Simpan sekali saat drag selesai (bukan tiap piksel)
+        applyLeftPaneWidth(state.leftPaneWidth, true)
+      }
+
+      el.paneSplitter.addEventListener('pointerup', stopSplitterDrag)
+      el.paneSplitter.addEventListener('pointercancel', stopSplitterDrag)
+      el.paneSplitter.addEventListener('lostpointercapture', stopSplitterDrag)
+
+      el.paneSplitter.addEventListener('dblclick', () => {
+        if (state.leftPaneMinimized) return
+        applyLeftPaneWidth(DEFAULT_LEFT_WIDTH, true)
+        showToast('Lebar panel kiri direset.')
+      })
+
+      el.paneSplitter.addEventListener('keydown', (e) => {
+        if (state.leftPaneMinimized) return
+        const step = e.shiftKey ? 48 : 16
+        const currentWidth = el.paneLeft
+          ? el.paneLeft.getBoundingClientRect().width
+          : state.leftPaneWidth
+
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          applyLeftPaneWidth(currentWidth - step, true)
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault()
+          applyLeftPaneWidth(currentWidth + step, true)
+        } else if (e.key === 'Home') {
+          e.preventDefault()
+          applyLeftPaneWidth(MIN_LEFT_WIDTH, true)
+        } else if (e.key === 'End') {
+          e.preventDefault()
+          applyLeftPaneWidth(getMaxLeftWidth(), true)
+        } else if (e.key === 'Enter' || e.key === '0') {
+          e.preventDefault()
+          applyLeftPaneWidth(DEFAULT_LEFT_WIDTH, true)
+        }
+      })
+
+      window.addEventListener('resize', () => {
+        if (el.splitContainer.classList.contains('hidden')) return
+        if (state.leftPaneMinimized) return
+        applyLeftPaneWidth(state.leftPaneWidth, false)
+      })
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     cacheElements()
     let savedMin = false
+    let savedWidth = DEFAULT_LEFT_WIDTH
     try {
       savedMin = localStorage.getItem(LEFT_PANE_STORAGE_KEY) === '1'
+      const rawWidth = localStorage.getItem(LEFT_PANE_WIDTH_KEY)
+      if (rawWidth !== null && rawWidth !== '') {
+        const parsedWidth = Number(rawWidth)
+        if (Number.isFinite(parsedWidth)) savedWidth = parsedWidth
+      }
     } catch (_) {}
+    applyLeftPaneWidth(savedWidth, false)
     applyLeftPaneState(savedMin, false)
     bindEvents()
   })
